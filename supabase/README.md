@@ -11,3 +11,7 @@ Document lifecycle: uploading -> queued -> processing -> archive_candidate or re
 Verification on the hosted empty project: 7/7 RLS enabled; no anon SELECT or authenticated INSERT/UPDATE privileges; 10 categories; private bucket and owner SELECT policy verified; synthetic two-user document read isolation and client UPDATE denial passed in rollback transaction. Zero documents/users remained afterward. Security advisor: no findings. FK advisor findings resolved by second migration; unused indexes expected before traffic. Auth token validation and actual Storage API end-to-end checks are not yet performed.
 
 `tests/rls_smoke.sql` is a rollback-only test for an isolated empty development database. Do not run on production or a populated database. For other environments, use Supabase migration tooling with an explicitly selected project; never link to Lesson Studio. No credentials stored here.
+
+## Ingestion transaction
+
+The third hosted migration adds docuflow_enqueue_uploaded, a service-role-only security-invoker RPC. It locks an owned document, inserts one job, sets queued status, and inserts upload/queue events atomically. Repeated finalization returns the existing job. The backend must call only after successful Storage API upload. SQL verification exercised service-role permissions, idempotency, event count and wrong-owner rejection in a rollback transaction. Upload reconciliation and worker claim/finish RPCs remain pending.
