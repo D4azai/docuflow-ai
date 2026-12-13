@@ -1,0 +1,7 @@
+seed: 42
+split:
+  train: 0.7
+  validation: 0.1
+  test: 0.2
+selection_metric: macro_f1
+# Proposed settings; validate data grouping and class coverage first.
