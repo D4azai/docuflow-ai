@@ -1,0 +1,9 @@
+# Runtime versions matching the measured research release.
+numpy==2.2.6
+Pillow==11.3.0
+scikit-learn==1.7.2
+scipy==1.17.1
+joblib==1.6.0
+torch==2.7.1
+torchvision==0.22.1
+pytesseract==0.3.13
