@@ -1,6 +1,6 @@
 # DocuFlow development API
 
-Use only on loopback. Authenticated ingestion is implemented but worker consumption, review,
+Use only on loopback. Authenticated ingestion is implemented and worker consumption are implemented, but review,
 retention, quotas, deployment hardening and real end-to-end tests are pending.
 
 ## Start
@@ -40,10 +40,25 @@ the image before reserving metadata, uploads to the private bucket, then atomica
 and events. Storage and Postgres are separate systems: a failed/ambiguous upload may leave an
 uploading row or already queued job. Do not automatically retry or delete; reconcile manually in
 development. No client idempotency keys or cleanup yet. The enqueue RPC itself is idempotent.
-No PDF or batch upload yet. No background worker consumes jobs yet. No automatic archive.
+No PDF or batch upload yet. No automatic archive.
 
 Reads use the user's verified token and RLS; writes use the server secret with owner derived
 from Auth. No redirects or proxy environment settings on the upstream HTTP client. No secrets,
 original bytes or OCR contents in application logs. Keep access tokens and filenames private.
 The legacy local /classify endpoint is unauthenticated only when Supabase mode is disabled;
 never expose that mode publicly. The Docker scaffold still lacks the complete ML runtime.
+
+## Local AI worker
+
+With the same private .env loaded and verified model artifacts available, set DOCUFLOW_ENABLE_SUPABASE=1 and DOCUFLOW_ENABLE_INFERENCE=1. In a separate terminal:
+
+```bash
+set -a
+source .env
+set +a
+python -m backend.app.worker --once
+# Optional continuous polling while your terminal remains open:
+python -m backend.app.worker --watch
+```
+
+The worker loads the frozen classifier once, claims a single job atomically, downloads the private original with a bounded stream, validates size/SHA-256/image type, runs inference without explanations, and commits results and state in one RPC. No data or secrets are logged. Fixed five-minute leases fence stale completions; expired attempts can be reclaimed; exhausted leases are marked failed on later polls. Retry delay starts at 5 seconds and doubles per attempt. No heartbeat: very slow jobs may run twice, but stale results cannot commit. No automatic archive. On ambiguous completion, let lease recovery resolve the outcome. Real Storage/ML end-to-end verification and upload reconciliation remain pending.
