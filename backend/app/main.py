@@ -1,21 +1,51 @@
-import os
+import logging
+from contextlib import asynccontextmanager
+from threading import Lock
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from backend.app.api.v1.router import router
+from backend.app.core.settings import Settings
+from backend.app.services.classification import load_classifier
 
-app = FastAPI(title="DocuFlow AI", version="0.1.0")
-origins = [
-    origin.strip()
-    for origin in os.getenv("DOCUFLOW_ALLOWED_ORIGINS", "http://localhost:3000").split(",")
-    if origin.strip()
-]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Authorization", "Content-Type"],
-)
-app.include_router(router, prefix="/api/v1")
+logger = logging.getLogger(__name__)
+
+
+def create_app(settings: Settings | None = None, classifier_factory=load_classifier) -> FastAPI:
+    settings = settings if settings is not None else Settings.from_env()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        application.state.classifier = None
+        application.state.inference_status = "disabled"
+        if settings.inference_enabled:
+            try:
+                application.state.classifier = await run_in_threadpool(classifier_factory, settings)
+                application.state.inference_status = "ready"
+            except Exception as exc:
+                application.state.inference_status = "load_failed"
+                logger.error("Inference initialization failed (%s)", type(exc).__name__)
+        try:
+            yield
+        finally:
+            application.state.classifier = None
+            application.state.inference_status = "disabled"
+
+    application = FastAPI(title="DocuFlow AI", version="0.2.0", lifespan=lifespan)
+    application.state.classifier = None
+    application.state.inference_status = "disabled"
+    application.state.inference_gate = Lock()
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.allowed_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    application.include_router(router, prefix="/api/v1")
+    return application
+
+
+app = create_app()
