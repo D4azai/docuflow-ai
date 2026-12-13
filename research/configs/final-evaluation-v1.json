@@ -1,0 +1,21 @@
+{
+  "benchmark": "tobacco3482-clean-v1",
+  "manifest_sha256": "e721eca6eaf545b934410656ce70d9bde2b3593cc891a96a160246d067edc7b1",
+  "policy_sha256": "bd11922289c65eba21c36a8a181d6ec819a65e78879d5091acfb8f9acb63a4e1",
+  "artifacts": {
+    "majority": "ee73f2bf024b6ac50ec9f90ccbc92c655cca88d103f203555b064078aa3383d5",
+    "linear_svm": "94c0a4d3d311fe6635db24a761a16e68dca988575c6100db2bab3d286ff71f3d",
+    "rbf_svm": "0b06adc7e054cdf2e7fbdf20cb7eb8ce2844799aba8db7b017ba4b49de180bd9",
+    "cnn": "9b588d0a2b13e524649bb5d295258e1c80bb0d03ba3c42b6e140858c24e38f3a",
+    "resnet18": "1afdcfa6260611eb8f35b465f4a6103ac7c9cc82f86eef21c5eab4e3418e69ce",
+    "text_svm": "c53c87c6efab5159a1655de958102b29340562edb5da367663856040bdd4f81d"
+  },
+  "visual_weight": 0.25,
+  "temperature": 0.32478013885673773,
+  "threshold": 0.7,
+  "ocr_engine_version": "5.5.5",
+  "primary_model": "multimodal",
+  "primary_metric": "macro_f1",
+  "bootstrap_replicates": 1000,
+  "seed": 42
+}
