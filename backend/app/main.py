@@ -24,7 +24,8 @@ def create_app(settings: Settings | None = None, classifier_factory=load_classif
             try:
                 application.state.classifier = await run_in_threadpool(classifier_factory, settings)
                 application.state.inference_status = "ready"
-            except Exception as exc:
+            # Startup boundary: keep liveness available even if model initialization fails.
+            except Exception as exc:  # noqa: BLE001
                 application.state.inference_status = "load_failed"
                 logger.error("Inference initialization failed (%s)", type(exc).__name__)
         try:
