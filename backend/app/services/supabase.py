@@ -133,3 +133,33 @@ class SupabaseGateway:
             return UUID(self._json(r))
         except (ValueError, TypeError, AttributeError) as exc:
             raise UpstreamFailure("Invalid job response") from exc
+
+
+    async def review_document(self, session, document_id, review):
+        response = await self._request("POST", "rest/v1/rpc/docuflow_review_document",
+            headers=self._admin_headers(),
+            json={"p_document_id": str(document_id), "p_owner_id": str(session.user_id),
+                  "p_result_id": str(review.result_id), "p_decision": review.decision,
+                  "p_category": review.category, "p_reason": review.reason})
+        result = self._json(response)
+        if not isinstance(result, dict):
+            raise UpstreamFailure("Invalid review response")
+        return result
+
+    async def get_reviews(self, session, document_id):
+        response = await self._request("GET", "rest/v1/document_reviews",
+            headers=self._user_headers(session.token),
+            params={"select": "id,result_id,reviewer_id,decision,selected_category,reason,created_at",
+                    "document_id": f"eq.{document_id}", "order": "created_at.desc,id.desc",
+                    "limit": 100})
+        return self._json(response)
+
+    async def list_archive(self, session, category, limit, offset):
+        params = {"select": DOCUMENT_FIELDS, "owner_id": f"eq.{session.user_id}",
+                  "status": "eq.archived", "order": "archived_at.desc,id.desc",
+                  "limit": limit, "offset": offset}
+        if category is not None:
+            params["final_category"] = f"eq.{category}"
+        response = await self._request("GET", "rest/v1/documents",
+            headers=self._user_headers(session.token), params=params)
+        return self._json(response)

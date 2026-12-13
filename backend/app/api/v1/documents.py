@@ -1,4 +1,4 @@
-"""Authenticated persistence endpoints. No document is archived here."""
+"""Authenticated persistence and explicit human review endpoints."""
 import asyncio
 import hashlib
 from typing import Annotated
@@ -10,7 +10,15 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.app.api.v1.router import PRIVATE_HEADERS, error, read_image
 from backend.app.core.auth import bearer, require_session
-from backend.app.schemas.documents import DocumentDetail, DocumentResponse, UploadResponse
+from backend.app.schemas.documents import (
+    DocumentDetail,
+    DocumentResponse,
+    ReviewHistory,
+    ReviewRequest,
+    ReviewResponse,
+    UploadResponse,
+)
+from backend.app.schemas.prediction import Label
 from backend.app.services.classification import InvalidUpload
 from backend.app.services.supabase import UpstreamFailure
 from backend.app.services.uploads import validate_image
@@ -90,3 +98,53 @@ async def upload_document(request: Request, response: Response, credentials: Cre
         return UploadResponse(document_id=document_id, job_id=job_id)
     finally:
         gate.release()
+
+
+@router.post("/documents/{document_id}/reviews", response_model=ReviewResponse)
+async def review_document(document_id: UUID, review: ReviewRequest, request: Request,
+                          response: Response, credentials: Credentials):
+    session = await require_session(request, credentials)
+    try:
+        result = await request.app.state.supabase.review_document(session, document_id, review)
+    except UpstreamFailure as exc:
+        raise error(503, "review_unavailable",
+                    "Review outcome uncertain. Reload before retrying.") from exc
+    outcome = result.get("outcome")
+    if outcome == "not_found":
+        raise error(404, "document_not_found", "Document not found.")
+    if outcome in ("stale_result", "conflict"):
+        raise error(409, "review_conflict", "Review changed or unavailable. Reload the document.")
+    if outcome == "invalid_decision":
+        raise error(422, "invalid_decision", "Invalid review decision or category.")
+    if outcome != "ok":
+        raise error(503, "review_unavailable", "Review outcome uncertain. Reload the document.")
+    response.headers.update(PRIVATE_HEADERS)
+    return result
+
+
+@router.get("/documents/{document_id}/reviews", response_model=list[ReviewHistory])
+async def review_history(document_id: UUID, request: Request, response: Response,
+                         credentials: Credentials):
+    session = await require_session(request, credentials)
+    gateway = request.app.state.supabase
+    try:
+        if await gateway.get_document(session, document_id) is None:
+            raise error(404, "document_not_found", "Document not found.")
+        rows = await gateway.get_reviews(session, document_id)
+    except UpstreamFailure as exc:
+        raise error(503, "storage_unavailable", "Review history unavailable.") from exc
+    response.headers.update(PRIVATE_HEADERS)
+    return rows
+
+
+@router.get("/archive", response_model=list[DocumentResponse])
+async def list_archive(request: Request, response: Response, credentials: Credentials,
+                       category: Label | None = None, limit: int = Query(20, ge=1, le=100),
+                       offset: int = Query(0, ge=0, le=10000)):
+    session = await require_session(request, credentials)
+    try:
+        rows = await request.app.state.supabase.list_archive(session, category, limit, offset)
+    except UpstreamFailure as exc:
+        raise error(503, "storage_unavailable", "Archive unavailable.") from exc
+    response.headers.update(PRIVATE_HEADERS)
+    return rows
