@@ -1,5 +1,4 @@
 """Visual document classification architectures and shared input normalization."""
-import torch
 from torch import nn
 from torchvision.models import ResNet18_Weights, resnet18
 
