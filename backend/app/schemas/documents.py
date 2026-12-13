@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.app.schemas.prediction import ClassScoreResponse, Label
 
@@ -46,3 +46,34 @@ class StoredResult(BaseModel):
 
 class DocumentDetail(DocumentResponse):
     results: list[StoredResult]
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    result_id: UUID
+    decision: Literal["approve", "correct", "reject"]
+    category: Label | None = None
+    reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_decision(self):
+        if (self.decision == "correct") != (self.category is not None):
+            raise ValueError("Only a correction requires a category")
+        return self
+
+
+class ReviewResponse(BaseModel):
+    review_id: UUID
+    document_id: UUID
+    status: Literal["archived", "rejected"]
+    final_category: Label | None
+
+
+class ReviewHistory(BaseModel):
+    id: UUID
+    result_id: UUID
+    reviewer_id: UUID
+    decision: Literal["approve", "correct", "reject"]
+    selected_category: Label | None
+    reason: str | None
+    created_at: datetime

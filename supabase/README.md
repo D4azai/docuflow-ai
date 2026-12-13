@@ -19,3 +19,14 @@ The third hosted migration adds docuflow_enqueue_uploaded, a service-role-only s
 ## Worker transitions
 
 The fourth migration adds service-role-only security-invoker claim, finish and fail RPCs. Claims use FOR UPDATE SKIP LOCKED, a five-minute lease and a new random fencing token per attempt. Finish inserts one prediction and changes the job/document state atomically; fail retries with exponential backoff or marks failed. Expired exhausted jobs are recovered on subsequent polls. Synthetic rollback tests verified claim, no double claim, delayed retry, stale rejection, expired reclaim and duplicate finish prevention. Security advisor returned no findings. Actual concurrent worker load tests and hosted Storage inference are pending. Human review is still required before archiving.
+
+
+## Human review
+
+The fifth migration adds service-role-only docuflow_review_document. It locks the owned document,
+requires its latest result, validates approval/correction/rejection, inserts a single immutable
+review and updates final status/category and events atomically. Identical repeats return the
+same review; conflicting decisions fail. Original objects and model predictions stay unchanged.
+The hosted rollback test exercised all three decisions, wrong-owner and stale-result rejection,
+invalid corrections, idempotency, conflicting decisions and event counts. Security advisor
+returned no findings. No automatic archive or deletion. Actual API end-to-end tests are pending.

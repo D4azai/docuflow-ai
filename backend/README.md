@@ -1,7 +1,7 @@
 # DocuFlow development API
 
-Use only on loopback. Authenticated ingestion is implemented and worker consumption are implemented, but review,
-retention, quotas, deployment hardening and real end-to-end tests are pending.
+Use only on loopback. Authenticated ingestion, worker processing and human review are implemented. Retention,
+quotas, deployment hardening and real end-to-end tests are pending.
 
 ## Start
 
@@ -62,3 +62,24 @@ python -m backend.app.worker --watch
 ```
 
 The worker loads the frozen classifier once, claims a single job atomically, downloads the private original with a bounded stream, validates size/SHA-256/image type, runs inference without explanations, and commits results and state in one RPC. No data or secrets are logged. Fixed five-minute leases fence stale completions; expired attempts can be reclaimed; exhausted leases are marked failed on later polls. Retry delay starts at 5 seconds and doubles per attempt. No heartbeat: very slow jobs may run twice, but stale results cannot commit. No automatic archive. On ambiguous completion, let lease recovery resolve the outcome. Real Storage/ML end-to-end verification and upload reconciliation remain pending.
+
+
+## Human review and archive
+
+POST /api/v1/documents/{id}/reviews with a registered owner's bearer token and JSON:
+```json
+{"result_id":"<latest prediction UUID>","decision":"approve","reason":"Verified against original"}
+```
+For correction use decision "correct" and a different valid category (e.g. "Report").
+For rejection use "reject" and omit category. Approve uses the model category.
+Both archive candidates and review-required documents need explicit human review.
+Review, final document status/category and audit events commit in one transaction.
+Identical retries are idempotent; conflicting or stale decisions return 409.
+Rejected documents remain private and retained, not deleted. Archiving is a logical state and
+category, not a file move. Original object key and model prediction remain unchanged.
+
+GET /api/v1/documents/{id}/reviews returns owner-scoped review history.
+GET /api/v1/archive?category=Report&limit=20&offset=0 returns owner-scoped archived documents.
+No shared-team permissions, review reopening, retention/deletion, or bulk review yet.
+The frontend must show the original to the owner before asking for approval; original preview
+integration and real end-to-end tests remain pending.
