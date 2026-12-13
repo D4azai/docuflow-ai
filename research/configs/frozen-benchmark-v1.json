@@ -1,0 +1,56 @@
+{
+  "benchmark": "tobacco3482-clean-v1",
+  "source": "Team member local terminal output, 2026-12-13",
+  "seed": 42,
+  "integrity_policy": "quarantine_all_candidate_endpoints_v1",
+  "human_review_performed": false,
+  "audit_sha256": "fe195064998e5895ac3137a3d8d1dd4b67e609c00bafb27c1e8cff2fa7c2c818",
+  "clean_manifest_sha256": "21c8c46b4db3316d84527fc2e56ccd5d157e958b991130cb483cd6c4e427df06",
+  "manifest_sha256": "e721eca6eaf545b934410656ce70d9bde2b3593cc891a96a160246d067edc7b1",
+  "original_pages": 3482,
+  "exact_excluded": 6,
+  "unresolved_excluded": 88,
+  "counts": {
+    "train": 2371,
+    "validation": 339,
+    "test": 678
+  },
+  "class_counts": {
+    "train": {
+      "ADVE": 156,
+      "Email": 363,
+      "Form": 300,
+      "Letter": 398,
+      "Memo": 433,
+      "News": 130,
+      "Note": 139,
+      "Report": 185,
+      "Resume": 84,
+      "Scientific": 183
+    },
+    "validation": {
+      "ADVE": 23,
+      "Email": 51,
+      "Form": 45,
+      "Letter": 55,
+      "Memo": 62,
+      "News": 19,
+      "Note": 19,
+      "Report": 27,
+      "Resume": 12,
+      "Scientific": 26
+    },
+    "test": {
+      "ADVE": 46,
+      "Email": 102,
+      "Form": 86,
+      "Letter": 114,
+      "Memo": 124,
+      "News": 38,
+      "Note": 39,
+      "Report": 53,
+      "Resume": 24,
+      "Scientific": 52
+    }
+  }
+}
