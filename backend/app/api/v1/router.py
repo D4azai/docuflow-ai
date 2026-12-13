@@ -1,9 +1,11 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials
 from starlette.concurrency import run_in_threadpool
 
 from ai_engine.inference.policy import MODEL_VERSION
+from backend.app.core.auth import bearer, require_session
 from backend.app.schemas.prediction import PredictionResponse, ReadinessResponse
 from backend.app.services.classification import MAX_UPLOAD_BYTES, InvalidUpload
 
@@ -30,7 +32,7 @@ def health() -> dict[str, str]:
 @router.get("/ready", tags=["system"], response_model=ReadinessResponse,
             responses={503: {"model": ReadinessResponse}})
 def ready(request: Request, response: Response):
-    """Model readiness only; authentication and storage are not configured."""
+    """Model readiness only; does not imply database or storage readiness."""
     state = request.app.state.inference_status
     response.headers.update(PRIVATE_HEADERS)
     if state != "ready":
@@ -73,8 +75,11 @@ async def read_image(request: Request) -> bytes:
         media: {"schema": {"type": "string", "format": "binary"}} for media in MEDIA_TYPES
     }}},
 )
-async def classify(request: Request, response: Response, explain: bool = False):
+async def classify(request: Request, response: Response, explain: bool = False,
+                   credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
     """Local-only inference. Raw image body, no multipart wrapper. Never archives a document."""
+    if request.app.state.supabase_required:
+        await require_session(request, credentials)
     service = request.app.state.classifier
     if service is None:
         raise error(503, "model_unavailable", "Classification is unavailable.")

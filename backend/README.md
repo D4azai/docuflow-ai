@@ -1,34 +1,49 @@
-# DocuFlow local classification API
+# DocuFlow development API
 
-This is an opt-in local development service, NOT an internet-facing production API. No authentication, database, permanent storage, batch jobs or actual archive operation are implemented. Bind to loopback only until authorization, request-rate limits, upload deadlines, proxy limits and persistent processing are implemented. The existing Docker scaffold does not yet install the ML runtime or frozen OCR engine; use the existing Mac environment.
+Use only on loopback. Authenticated ingestion is implemented but worker consumption, review,
+retention, quotas, deployment hardening and real end-to-end tests are pending.
 
-From the repository root, with the research environment activated and Tesseract 5.5.5 + eng on PATH:
+## Start
 
+Activate the existing Python 3.11 environment, then:
 ```bash
 python -m pip install -e '.[dev]'
 python -m pytest backend/tests -q
-DOCUFLOW_ENABLE_INFERENCE=1 python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
-
-Optional settings: DOCUFLOW_ARTIFACTS_DIR (default artifacts), DOCUFLOW_DEVICE (auto/cpu/mps/cuda), DOCUFLOW_ALLOWED_ORIGINS (default http://localhost:3000). The verified models are loaded once at startup. No training or downloads are performed. Missing or invalid artifacts leave liveness available and readiness/classification unavailable; check terminal logs for error type and run the local engine CLI to diagnose.
+Copy .env.example to .env only if .env does not exist. Edit .env locally with the dedicated
+DocuFlow project's URL and **publishable** and **secret** API keys from the Supabase dashboard.
+Set DOCUFLOW_ENABLE_SUPABASE=1; optionally DOCUFLOW_ENABLE_INFERENCE=1 if the frozen artifacts
+and Tesseract 5.5.5 + eng are available. Never paste the secret into chat or frontend config.
+Load trusted local environment variables:
+```bash
+set -a
+source .env
+set +a
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+Open http://127.0.0.1:8000/docs. Auth is validated remotely via GET /auth/v1/user.
+Use a registered test user's access token (not an API key) in Swagger Authorize.
+No auth UI yet; obtain a test session through Supabase Auth. No real credentials in test fixtures.
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | /api/v1/health | Liveness |
-| GET | /api/v1/ready | Model readiness, 503 if disabled or loading failed |
-| POST | /api/v1/classify?explain=false | Raw image bytes, typed prediction |
-| POST | /api/v1/classify?explain=true | Include private branch attributions |
+| GET | /api/v1/ready | Model readiness only |
+| POST | /api/v1/classify | Immediate non-persisted prediction; auth required in Supabase mode |
+| POST | /api/v1/documents?filename=scan.png | Authenticated raw image upload; 202 with job ID |
+| GET | /api/v1/documents | Owner-scoped list (limit/offset) |
+| GET | /api/v1/documents/{id} | Owner-scoped metadata and recent results |
 
-Interactive OpenAPI: http://127.0.0.1:8000/docs
+Persistent uploads require JPEG/PNG/single-page TIFF, 20 MiB, 25 million pixels. A 30-second
+body deadline and single active upload per process protect local development. The server validates
+the image before reserving metadata, uploads to the private bucket, then atomically queues a job
+and events. Storage and Postgres are separate systems: a failed/ambiguous upload may leave an
+uploading row or already queued job. Do not automatically retry or delete; reconcile manually in
+development. No client idempotency keys or cleanup yet. The enqueue RPC itself is idempotent.
+No PDF or batch upload yet. No background worker consumes jobs yet. No automatic archive.
 
-In a second terminal:
-
-```bash
-curl http://127.0.0.1:8000/api/v1/ready
-curl --fail-with-body -X POST http://127.0.0.1:8000/api/v1/classify \
-  -H 'Content-Type: image/png' --data-binary '@/absolute/path/to/your-scan.png'
-```
-
-Replace the path with your own English single-page image. Use matching media type for JPEG or TIFF. No multipart wrapper. JavaScript clients can send a File directly as the fetch body. The engine validates actual format and dimensions; the API limits request bodies to 20 MiB, including chunked uploads. Only one active classification per process; busy requests receive 429. One worker only for the local demo. No durable queue or upload timeout yet. Raw OCR text is not returned; explanations can contain sensitive features and image pixels. Responses are no-store. Do not expose the server publicly or share private outputs. Auto-archive candidate is a recommendation requiring human approval.
-
-API tests use fake classifiers and need no weights or OCR. Real API smoke testing with the frozen local artifacts is still required.
+Reads use the user's verified token and RLS; writes use the server secret with owner derived
+from Auth. No redirects or proxy environment settings on the upstream HTTP client. No secrets,
+original bytes or OCR contents in application logs. Keep access tokens and filenames private.
+The legacy local /classify endpoint is unauthenticated only when Supabase mode is disabled;
+never expose that mode publicly. The Docker scaffold still lacks the complete ML runtime.
