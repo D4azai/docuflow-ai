@@ -10,6 +10,7 @@ import numpy as np
 from sklearn.model_selection import StratifiedGroupKFold
 
 from research.dataset.audit import write_csv
+from research.dataset.acquire import digest
 
 
 def partition(rows, seed=42):
@@ -50,16 +51,30 @@ def main():
     p.add_argument("--root", type=Path, default=Path("data/tobacco3482"))
     p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
-    source = args.root / "audit/images.csv"
+    integrity = args.root / "integrity"
+    source = integrity / "clean_manifest.csv"
+    summary_path = integrity / "summary.json"
+    if not summary_path.is_file():
+        p.error("Run integrity prepare, review all pairs, and finalize before splitting")
+    reviewed = json.loads(summary_path.read_text())
+    if (reviewed.get("status") != "reviewed"
+            or reviewed.get("audit_sha256") != digest(args.root / "audit/images.csv")
+            or reviewed.get("review_sha256") != digest(integrity / "review-decisions.csv")
+            or reviewed.get("clean_manifest_sha256") != digest(source)):
+        p.error("Integrity inputs changed; rerun review/finalize before splitting")
     with source.open(newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
+    if len(rows) != reviewed["clean_pages"]:
+        raise ValueError("Clean manifest count mismatch")
     result = partition(rows, args.seed)
     out = args.root / "splits"
     out.mkdir(exist_ok=True)
     path = out / "manifest.csv"
     write_csv(path, result)
     summary = {"seed": args.seed, "method": "StratifiedGroupKFold 10 folds, 7/1/2",
-               "audit_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+               "audit_sha256": reviewed["audit_sha256"],
+               "clean_manifest_sha256": digest(source),
+               "review_sha256": reviewed["review_sha256"],
                "manifest_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                "counts": dict(Counter(r["split"] for r in result)),
                "class_counts": {s: dict(Counter(r["label"] for r in result if r["split"] == s))
