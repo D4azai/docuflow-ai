@@ -1,5 +1,4 @@
 """Local branch-level explanations for a specified fused prediction."""
-import numpy as np
 import torch
 from torch.nn import functional as F
 
