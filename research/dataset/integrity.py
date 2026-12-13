@@ -178,7 +178,7 @@ def prepare(root, rows, pairs, excluded, audit_hash, out):
     csv_out(out / "review-template.csv", template, FIELDS)
     if excluded:
         csv_out(out / "exact-excluded.csv", excluded, list(excluded[0]))
-    script = """
+    script = r"""
 <script>
 const sections = [...document.querySelectorAll('section[data-pair]')];
 const key = 'docuflow-review-' + document.body.dataset.audit;
