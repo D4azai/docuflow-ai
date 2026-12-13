@@ -1,0 +1,2 @@
+create index classification_results_job_document_idx on public.classification_results(job_id,document_id);
+create index document_reviews_result_document_idx on public.document_reviews(result_id,document_id);
