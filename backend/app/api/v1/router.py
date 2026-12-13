@@ -1,4 +1,5 @@
 import logging
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
@@ -75,8 +76,9 @@ async def read_image(request: Request) -> bytes:
         media: {"schema": {"type": "string", "format": "binary"}} for media in MEDIA_TYPES
     }}},
 )
-async def classify(request: Request, response: Response, explain: bool = False,
-                   credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+async def classify(request: Request, response: Response,
+                   credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+                   explain: bool = False):
     """Local-only inference. Raw image body, no multipart wrapper. Never archives a document."""
     if request.app.state.supabase_required:
         await require_session(request, credentials)
