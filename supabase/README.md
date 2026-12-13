@@ -15,3 +15,7 @@ Verification on the hosted empty project: 7/7 RLS enabled; no anon SELECT or aut
 ## Ingestion transaction
 
 The third hosted migration adds docuflow_enqueue_uploaded, a service-role-only security-invoker RPC. It locks an owned document, inserts one job, sets queued status, and inserts upload/queue events atomically. Repeated finalization returns the existing job. The backend must call only after successful Storage API upload. SQL verification exercised service-role permissions, idempotency, event count and wrong-owner rejection in a rollback transaction. Upload reconciliation and worker claim/finish RPCs remain pending.
+
+## Worker transitions
+
+The fourth migration adds service-role-only security-invoker claim, finish and fail RPCs. Claims use FOR UPDATE SKIP LOCKED, a five-minute lease and a new random fencing token per attempt. Finish inserts one prediction and changes the job/document state atomically; fail retries with exponential backoff or marks failed. Expired exhausted jobs are recovered on subsequent polls. Synthetic rollback tests verified claim, no double claim, delayed retry, stale rejection, expired reclaim and duplicate finish prevention. Security advisor returned no findings. Actual concurrent worker load tests and hosted Storage inference are pending. Human review is still required before archiving.
