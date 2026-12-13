@@ -1,0 +1,12 @@
+**/node_modules
+**/.nuxt
+**/.output
+**/__pycache__
+.git
+.venv
+.env
+.env.*
+data
+artifacts
+mlruns
+mlartifacts
