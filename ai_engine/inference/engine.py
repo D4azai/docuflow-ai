@@ -1,20 +1,24 @@
 """Reusable, local single-page inference. No fitting, persistence or network calls."""
+import base64
+import warnings
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
-import base64
-import warnings
 
 import joblib
 import numpy as np
-from PIL import Image, UnidentifiedImageError
 import pytesseract
 import torch
+from PIL import Image, UnidentifiedImageError
 
 from ai_engine.features.text import OCR_VERSION, TEXT_VERSION, extract_text
 from ai_engine.inference.policy import (
-    LABELS, MANIFEST_SHA256, MODEL_VERSION, OCR_ENGINE_VERSION, load_release,
+    LABELS,
+    MANIFEST_SHA256,
+    MODEL_VERSION,
+    OCR_ENGINE_VERSION,
+    load_release,
 )
 from ai_engine.inference.schemas import ClassScore, Prediction
 from ai_engine.models.calibration import route_predictions, temperature_scale

@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from ai_engine.inference.engine import InferenceEngine, MAX_BYTES
+from ai_engine.inference.engine import MAX_BYTES, InferenceEngine
 
 
 def main():
