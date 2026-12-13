@@ -3,7 +3,7 @@
 Use Tobacco3482. Verify the source, license, labels and counts before downloading or redistributing. Record dataset revision and hashes. Keep documents outside Git.
 
 1. EDA: inspect class imbalance, scan quality, duplicates and document groups.
-2. Create a deterministic stratified split (proposed 70/10/20); group related or duplicate pages where identifiable. Save the split manifest; no test leakage.
+2. Complete the exact-cleaning and visual duplicate review in [DATASET.md](DATASET.md). Create a deterministic stratified split (proposed 70/10/20); group related or duplicate pages where identifiable. Save the split manifest; no test leakage.
 3. Compare image-only HOG + SVM, a CNN and transfer learning (e.g. ResNet); optionally OCR + TF-IDF and image/text fusion.
 4. Fit preprocessing and tune parameters using training/validation only. Record seed, environment, pretrained data provenance, metrics and timings.
 5. Select on validation macro F1 plus latency and reliability. Calibrate confidence and select review threshold using validation; avoid overfitting calibration if data is limited.

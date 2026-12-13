@@ -1,28 +1,43 @@
-# Dataset acquisition and audit
+# Dataset acquisition, audit and integrity review
 
-From repository root, use Python 3.11 and a virtual environment:
+Python 3.11; from the repository root:
 
 ```bash
-pip install -r research/requirements.txt
+python -m pip install -r research/requirements.txt
 python -m pytest research/tests -q
 ```
 
-Review UCSF copyright guidance and confirm permission for the intended use. Only then run:
+Review UCSF copyright guidance and confirm the intended use. For a fresh installation only:
 
 ```bash
 python -m research.dataset.acquire --acknowledge-terms
 python -m research.dataset.audit
+```
+
+The audit's dHash distance 3 is diagnostic only. Do not use its connected components directly as final split groups. The initial real audit revealed an oversized candidate component and exact cross-split duplicates with inconsistent labels.
+
+## Required review before splitting
+
+Existing verified downloads and audits can be reused. Run:
+
+```bash
+python -m research.dataset.integrity prepare
+open data/tobacco3482/integrity/review.html
+```
+
+The local HTML review pairs exact-cleaned pages at dHash distance 0 or 1, with thumbnail mean absolute pixel error as an additional review aid. It does not send documents anywhere. Select duplicate (same underlying page), distinct (different content, even if the layout matches), or uncertain for each pair. Export the CSV and place it at data/tobacco3482/integrity/review-decisions.csv. Alternatively fill review-template.csv and pass its path via --decisions. Browser local storage is best-effort; export is authoritative.
+
+```bash
+python -m research.dataset.integrity finalize
 python -m research.dataset.split --seed 42
 ```
 
-The download is approximately 1.64 GB; allow several GB of local disk space. The downloader verifies all three source SHA-256 checksums from the mirror's dataset_infos.json. It refuses changed bytes, never runs third-party dataset scripts, and extracts only matching regular files. The source manifest preserves mirror train/test membership. If the source changes, verify provenance before updating expected hashes.
+Exact same-label copies retain one deterministic representative; all exact conflicting-label copies are quarantined. Confirmed same-label near duplicates remain in the same group; uncertain pairs, conflicting labels and inconsistent transitive review decisions quarantine affected components. No source files are deleted or relabeled. All review decisions are required; stale or incomplete CSV files are rejected. The split CLI requires a reviewed clean manifest bound by SHA-256 to the original audit and review CSV. Do not change thresholds or exclusions after evaluating models.
 
-Outputs under the ignored data/tobacco3482/ directory:
-- source_manifest.json — source and per-page label
-- audit/images.csv — image statistics and exact/perceptual fingerprints, candidate duplicate groups
-- audit/summary.json and errors.json — aggregate counts and failures
-- splits/manifest.csv and summary.json — deterministic approximate 70/10/20 group split and hashes
+## Local outputs (ignored by Git)
+- audit/images.csv, summary.json, errors.json
+- integrity/review.html, thumbs/, review-template.csv, review-decisions.csv, prepare-summary.json
+- integrity/clean_manifest.csv, excluded.csv, summary.json
+- splits/manifest.csv, summary.json
 
-Review duplicate candidates, label conflicts, image quality and source group availability before freezing the manifest. Treat grouping as a heuristic, not proof of no leakage. Never repeatedly tune against the test set. The notebook reads local outputs for charts; raw images and OCR remain private. No dataset download is performed in GitHub Actions.
-
-This implementation has not yet been run against the real archive. If download, count, class coverage or extraction checks fail, stop and investigate rather than bypassing validation.
+The target split is approximately 70/10/20, with group disjointness and class coverage. Candidate discovery is heuristic and can miss duplicates; original document-family identifiers are not established. Review image quality and group sizes before training. OCR quality is separate follow-up work. Never publish raw scans, thumbnails, OCR, per-page identifiers or review CSVs without permission. No dataset download occurs in GitHub Actions.
