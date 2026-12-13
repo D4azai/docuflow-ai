@@ -84,3 +84,40 @@ def test_missing_review_rows_rejected(tmp_path):
     path.write_text("audit_sha256,pair_id,decision\n")
     with pytest.raises(ValueError, match="Review incomplete"):
         read_decisions(path, candidates([row(0), row(1)]), "current")
+
+
+def test_automatic_quarantine_excludes_all_candidate_endpoints():
+    from research.dataset.integrity import automatic_quarantine
+
+    rows = [row(0, dhash=0), row(1, dhash=1), row(2, dhash=3),
+            row(3, dhash=2**64 - 1)]
+    kept, excluded = automatic_quarantine(rows, candidates(rows))
+    assert [r["path"] for r in kept] == ["3.png"]
+    assert len(excluded) == 3
+    assert all(r["reason"] == "automatic_unresolved_candidate" for r in excluded)
+
+
+def test_automatic_pipeline_and_tamper_gate(tmp_path, monkeypatch):
+    import json
+    import sys
+    from research.dataset.integrity import main, csv_out
+    from research.dataset.split import verify_integrity
+
+    audit = tmp_path / "audit"
+    audit.mkdir()
+    rows = [row(0, dhash=0), row(1, dhash=1),
+            row(2, dhash=2**64 - 1), row(3, "News", dhash=0xAAAAAAAAAAAAAAAA)]
+    csv_out(audit / "images.csv", rows, list(rows[0]))
+    monkeypatch.setattr(sys, "argv", ["integrity", "auto", "--root", str(tmp_path)])
+    main()
+    retained, summary = verify_integrity(tmp_path)
+    assert len(retained) == 2
+    assert summary["status"] == "automatic_quarantine"
+    assert summary["human_review_performed"] is False
+    assert not (tmp_path / "integrity/review-decisions.csv").exists()
+    policy = tmp_path / "integrity/automatic-policy.json"
+    data = json.loads(policy.read_text())
+    data["candidate_pair_ids"] = []
+    policy.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="provenance"):
+        verify_integrity(tmp_path)

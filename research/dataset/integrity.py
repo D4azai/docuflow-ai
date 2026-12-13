@@ -133,6 +133,16 @@ def resolve(rows, pairs, decisions):
     return sorted(kept, key=lambda r: r["path"]), excluded
 
 
+def automatic_quarantine(rows, pairs):
+    """Exclude every unresolved candidate endpoint; never invent human decisions."""
+    blocked = {p[k] for p in pairs for k in ("i", "j")}
+    kept = [{**r, "group_id": f"auto-{i:05d}"}
+            for i, r in enumerate(rows) if i not in blocked]
+    excluded = [{**r, "reason": "automatic_unresolved_candidate"}
+                for i, r in enumerate(rows) if i in blocked]
+    return kept, excluded
+
+
 def thumbnail(root, row, out):
     image_path = root / "images" / safe_name(row["path"])
     if not image_path.resolve().is_relative_to((root / "images").resolve()):
@@ -229,7 +239,7 @@ document.getElementById('export').onclick = () => {
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("stage", choices=("prepare", "finalize"))
+    p.add_argument("stage", choices=("prepare", "finalize", "auto"))
     p.add_argument("--root", type=Path, default=Path("data/tobacco3482"))
     p.add_argument("--decisions", type=Path)
     args = p.parse_args()
@@ -251,9 +261,30 @@ def main():
         print(json.dumps(summary, indent=2))
         print(f"Open {out / 'review.html'} locally and export all decisions.")
         return
-    decisions_path = args.decisions or out / "review-decisions.csv"
-    decisions = read_decisions(decisions_path, pairs, audit_hash)
-    clean, near_excluded = resolve(kept, pairs, decisions)
+    if args.stage == "auto":
+        if args.decisions is not None:
+            p.error("--decisions is only used in finalize mode")
+        clean, near_excluded = automatic_quarantine(kept, pairs)
+        policy = {"policy": "quarantine_all_candidate_endpoints_v1",
+                  "audit_sha256": audit_hash, "dhash_distance": DISTANCE,
+                  "candidate_pair_ids": [r["pair_id"] for r in pairs]}
+        policy_path = out / "automatic-policy.json"
+        policy_path.write_text(json.dumps(policy, indent=2, sort_keys=True))
+        provenance = {"status": "automatic_quarantine",
+                      "policy": policy["policy"],
+                      "policy_sha256": digest(policy_path),
+                      "human_review_performed": False}
+    else:
+        decisions_path = args.decisions or out / "review-decisions.csv"
+        decisions = read_decisions(decisions_path, pairs, audit_hash)
+        clean, near_excluded = resolve(kept, pairs, decisions)
+        canonical = out / "review-decisions.csv"
+        if decisions_path.resolve() != canonical.resolve():
+            canonical.write_bytes(decisions_path.read_bytes())
+        provenance = {"status": "reviewed",
+                      "review_decisions": dict(Counter(decisions.values())),
+                      "review_sha256": digest(canonical),
+                      "human_review_performed": True}
     if {r["label"] for r in clean} != {r["label"] for r in original}:
         raise ValueError("Cleaning removed an entire class; investigate")
     excluded = exact_excluded + near_excluded
@@ -262,14 +293,11 @@ def main():
     manifest = out / "clean_manifest.csv"
     write_csv(manifest, clean)
     csv_out(out / "excluded.csv", excluded, list(original[0]) + ["reason"])
-    # Store the reviewed CSV in the canonical local directory for split verification.
-    canonical = out / "review-decisions.csv"
-    if decisions_path.resolve() != canonical.resolve():
-        canonical.write_bytes(decisions_path.read_bytes())
-    summary.update({"status": "reviewed", "review_decisions": dict(Counter(decisions.values())),
-                    "review_sha256": digest(canonical), "clean_manifest_sha256": digest(manifest),
+    summary.update({**provenance, "clean_manifest_sha256": digest(manifest),
+                    "excluded_sha256": digest(out / "excluded.csv"),
                     "near_excluded": dict(Counter(r["reason"] for r in near_excluded)),
                     "clean_pages": len(clean), "classes": dict(Counter(r["label"] for r in clean)),
+                    "excluded_classes": dict(Counter(r["label"] for r in excluded)),
                     "groups": len({r["group_id"] for r in clean})})
     (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True))
     print(json.dumps(summary, indent=2))
